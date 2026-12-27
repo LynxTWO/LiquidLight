@@ -1,10 +1,12 @@
 #pragma once
 
 #include "MomentumCS.h"
+#include "curlMomentum.h"
 #include "DivergenceCS.h"
 #include "JacobiCS.h"
 #include "ProjectCS.h"
 #include "TransportCS.h"
+#include "curlTransport.h"
 #include "LightingCS.h"
 #include "RayCS.h"
 
@@ -63,6 +65,7 @@ struct Fluid {
     Grid spare, spareDye, light, windScratch, pressure[2];
     unsigned long long serial = 0;
     ComPtr<ID3D11ComputeShader> transport, lighting, momentum, divergence, jacobi, project;
+    ComPtr<ID3D11ComputeShader> curlTransport, curlMomentum;
     ComPtr<ID3D11Buffer> step;
     struct Params {
         V advance;
@@ -77,8 +80,10 @@ struct Fluid {
             radiance[j].plane(dev, 2u << j);
             material[j].plane(dev, 2u << j);
         }
+        check(dev->CreateComputeShader(codeCurlTransport, sizeof(codeCurlTransport), nullptr, &curlTransport));
         check(dev->CreateComputeShader(codeTransportCS, sizeof(codeTransportCS), nullptr, &transport));
         check(dev->CreateComputeShader(codeLightingCS, sizeof(codeLightingCS), nullptr, &lighting));
+        check(dev->CreateComputeShader(codeCurlMomentum, sizeof(codeCurlMomentum), nullptr, &curlMomentum));
         check(dev->CreateComputeShader(codeMomentumCS, sizeof(codeMomentumCS), nullptr, &momentum));
         check(
             dev->CreateComputeShader(codeDivergenceCS, sizeof(codeDivergenceCS), nullptr, &divergence));
@@ -126,6 +131,8 @@ struct Fluid {
         Params params = {{0, float(seconds * speed), 0, deep ? 1.f : 0.f},
                          {1.f / wx, 1.f / wy, 1.f / wz, 0},
                          {1.f / nx, 1.f / ny, 1.f / nz, .02f * looks[id].reference / looks[id].rate}};
+        auto integrate = id == 45 ? curlTransport.Get() : transport.Get();
+        auto accelerate = id == 45 ? curlMomentum.Get() : momentum.Get();
         auto solveVelocity = [&]() {
             ctx->UpdateSubresource(step.Get(), 0, nullptr, &params, 0, 0);
             ctx->CSSetShaderResources(12, 1, v.grid.input.GetAddressOf());
@@ -138,7 +145,7 @@ struct Fluid {
                 ctx->Dispatch(wx / 8, wy / 4, wz / 4);
                 ctx->CSSetUnorderedAccessViews(0, 1, &noUAV, nullptr);
             };
-            solve(momentum.Get(), &v.wind, nullptr, windScratch);
+            solve(accelerate, &v.wind, nullptr, windScratch);
             solve(divergence.Get(), &windScratch, nullptr, pressure[0]);
             int rounds = deep ? 12 : 6;
             for (int i = 0; i < rounds; i++)
@@ -152,7 +159,7 @@ struct Fluid {
             ctx->CSSetShaderResources(12, 1, v.grid.input.GetAddressOf());
             ctx->CSSetShaderResources(16, 1, v.dye.input.GetAddressOf());
             ID3D11UnorderedAccessView *out[] = {
-                dest.output.Get(), shader == transport.Get() ? spareDye.output.Get() : nullptr};
+                dest.output.Get(), shader == integrate ? spareDye.output.Get() : nullptr};
             ctx->CSSetUnorderedAccessViews(0, 2, out, nullptr);
             ctx->CSSetShader(shader, nullptr, 0);
             ctx->Dispatch(nx / 8, ny / 4, nz / 4);
@@ -171,7 +178,7 @@ struct Fluid {
             params.windStep.w =
                 float(((seconds - v.start) * speed - (count - j - .5f) * dt) / looks[id].rate);
             solveVelocity();
-            dispatch(transport.Get(), spare);
+            dispatch(integrate, spare);
             swap(v.grid, spare);
             swap(v.dye, spareDye);
         }

@@ -17,19 +17,56 @@ float3 boundGrid(float3 uvw) {
 }
 #include "velocity.hlsli"
 
+float gossamerFold(float3 p,float t,float4 eddy,float4 cloud,out float clearing){
+    float4 arc=rollSection(p.xy,t);
+    clearing=.21*arc.w;
+    float z=(p.z+.039*cloud.z-.018*eddy.x)/.077;
+    float depth=exp2(-1.07*z*z);
+    float noise=lens.z*(2.85*cloud.y+1.18*eddy.z);
+    float spread=arc.y;
+    float fold=arc.x+noise+spread*(8.3*z*z-3.4);
+    float thickness=2.6*(.75+.55*spread);
+    float main=exp2(-abs(fold)/thickness);
+    float inner=exp2(-abs(fold+10.1*spread+2.1*eddy.y)/(thickness*.77));
+    float soft=exp2(-abs(fold-2.7)/(thickness*3.31));
+    float contrast=1+.29*cloud.x+.17*eddy.x;
+    return 4.24*arc.z*contrast*depth*(main+.37*inner+.22*soft);
+}
+
 [numthreads(8,4,4)]
 void TransportCS(uint3 index:SV_DispatchThreadID){
     float3 uvw=(index+.5)*spacing.xyz;
     float3 p=(uvw-.5)*tank;
     float dt=advance.x;
     float2 lag=advance.z?0:plume.Load(int4(index,0)).xy;
-    float3 at=coord(materialTrace(p.xy,.48*lag));
-    float4 trace=2*transport.SampleLevel(repeatLinear,at,0)-1;
-    // Sustained motion and the change in extinction following the material.
-    // Low confidence tracks and editorial cuts leave the initial drive alone.
-    at=coord(materialTrace(p.xy,.91*lag));
-    at.z+=current.z;
-    float4 change=transport.SampleLevel(repeatLinear,at,0);
+    float4 trace,change;
+    float2 hook=0;
+    float dilution=0;
+    float plumeDrive=0;
+    if(guided){
+        // Gossamer uses three velocity coefficients in a frame moving
+        // with the curl. The final two channels measure the local
+        // rate of entrainment. They do not encode curl or divergence.
+        float offset=clamp(windStep.w-3.8,-3.8,3.8);
+        float r=offset/3.8;
+        float3 cell=coord(p.xy-offset*float2(-.057,.021));
+        float4 velocity=2*transport.SampleLevel(repeatLinear,cell,0)-1;
+        cell.z+=current.z;
+        float4 curve=2*transport.SampleLevel(repeatLinear,cell,0)-1;
+        hook=.216*velocity.xy+.148*r*velocity.zw+.103*(2*r*r-1)*curve.xy;
+        dilution=.64*(curve.z+r*curve.w);
+        plumeDrive=1-smoothstep(6.7,12.4,windStep.w);
+        change=0;
+        trace=float4(velocity.xy,0,0);
+    }else{
+        float3 at=coord(materialTrace(p.xy,.48*lag));
+        trace=2*transport.SampleLevel(repeatLinear,at,0)-1;
+        // Sustained motion and the change in extinction following the material.
+        // Low confidence tracks and editorial cuts leave the initial drive alone.
+        at=coord(materialTrace(p.xy,.91*lag));
+        at.z+=current.z;
+        change=transport.SampleLevel(repeatLinear,at,0);
+    }
     float maturity=smoothstep(.94,3.68,windStep.w);
     float observed=change.w*maturity;
     float2 drift=2*change.xy-1;
@@ -68,6 +105,12 @@ void TransportCS(uint3 index:SV_DispatchThreadID){
     float2 steer=miss*rsqrt(1+39*dot(miss,miss))*(.84/max(.43,current.x));
     float drive=observed*guidedDepth*(1-smoothstep(5.2,11.7,windStep.w));
     speed.xy=lerp(speed.xy,course+steer,.69*drive);
+    if(guided){
+        float2 softness=1-smoothstep(float2(.773,.415),float2(.887,.5),abs(p.xy));
+        float trustHook=.998*plumeDrive*max(.09,1-1.32*p.z*p.z);
+        speed.xy=lerp(speed.xy,hook*(1.06/current.x)*softness,trustHook);
+        speed.z*=1-.7*plumeDrive;
+    }
     float3 ds=speed*dt;
     float4 previousDye=0;
     float4 history=0;
@@ -87,6 +130,7 @@ void TransportCS(uint3 index:SV_DispatchThreadID){
         float j=dot(a-b,a-b)+dot(c-d,c-d)+.5*dot(a+b-c-d,a+b-c-d);
         float stress=smoothstep(.0012,.021,j);
         float viscosity=(1.94+13.3*stress)*min(2.05,1/pow(max(.25,current.x),.72));
+        viscosity*=lerp(1,.038,plumeDrive);
         history.xyz=lerp(history.xyz,mid,1-exp2(-dt*viscosity));
     }
     // Limit relaxation speed so exiting a fast inlet carries momentum
@@ -99,7 +143,7 @@ void TransportCS(uint3 index:SV_DispatchThreadID){
     float3 relax=next*(drag+(.09+.46*(1-guide))*strain/rate);
     float cap=(.008+.252*spacing.w);
     relax*=rsqrt(1+dot(relax,relax)/(cap*cap));
-    float3 shift=next-dt*relax;
+    float3 shift=next-dt*relax*lerp(1,.045,plumeDrive);
 
     float3 materialPos=p+shift;
     float2 source=materialTrace(p.xy,shift.xy);
@@ -115,7 +159,7 @@ void TransportCS(uint3 index:SV_DispatchThreadID){
     thickness*=exp2(uptake*(changeRate<0?1:.64)*changeRate);
     // A smoothly varying cross section, with the measured curl tilting the
     // median depth. The extinction stays comparable for thick and thin lobes.
-    float center=.058*cloud.w+.025*trace.w;
+    float center=(.058*cloud.w+.025*trace.w)*lerp(1,.39,plumeDrive);
     float reach=.088+.072*core.a+.012*trace.z;
     float z=(materialPos.z-center)/reach;
     float4 eddy=clouds.SampleLevel(repeatLinear,materialPos*1.14+view.w*.05,0)*2-1;
@@ -124,6 +168,8 @@ void TransportCS(uint3 index:SV_DispatchThreadID){
     weight+=.18*exp2(-11*abs(fold+.105));
     weight*=1-smoothstep(.19,.239,abs(p.z));
     float density=thickness*weight*(.634/reach);
+    // Normalize the soft cross section by the Gaussian column integral.
+    if(guided)density=thickness*exp2(-1.44*z*z)*(.564/reach);
     float inlet=saturate(.35+.50*core.a+.16*trace.w);
     // Continuously replenish at the denser inlets. There is only one density
     // at each point. Previously carried material remains in the other cells.
@@ -139,7 +185,7 @@ void TransportCS(uint3 index:SV_DispatchThreadID){
     float ridge=1-abs(tumble.w+.36*billow.z);
     float lobe=saturate(1-3.2*abs(billow.w+.24*tumble.x));
     float modulation=.45*tumble.w+.76*(ridge-.72)+.39*(lobe-.34)+.14*billow.z;
-    density*=max(.17,1+(evolve*.74+.18)*modulation);
+    density*=max(.17,1+(evolve*.74+.18)*modulation*lerp(1,.26,plumeDrive));
     // Advect a signed mixing fraction in the spare channel. A folded
     // interface between neighboring streams entrains extra suspended dye.
     // Use the full backtrace, without the fine texture coordinate filter.
@@ -148,7 +194,17 @@ void TransportCS(uint3 index:SV_DispatchThreadID){
     float curl=saturate(1-abs(fraction)*2.2);
     float boundary=exp2(-abs(fraction-.10)*17);
     float contour=.74*(curl*curl-.48)+.55*(boundary-.23)+.48*fraction;
-    density*=max(.19,1+.58*evolve*contour);
+    density*=max(.19,1+.58*evolve*contour*lerp(1,.26,plumeDrive));
+    if(guided){
+        density*=exp2(plumeDrive*dilution*windStep.w/(1+.32*windStep.w));
+        float clearing;
+        float rolled=gossamerFold(p,windStep.w,tumble,billow,clearing);
+        density*=1-clearing;
+        float share=rolled/max(.0001,density+rolled);
+        density+=rolled;
+        core.rgb=lerp(core.rgb,float3(.584,.708,.793),share);
+        response=lerp(response,1-exp2(-dt*14.),saturate(share*1.75));
+    }
     float3 mass=core.rgb*(density*1.235);
     float3 tint=advance.z?mass:lerp(previousDye.xyz,mass,response);
     nextColor[index]=float4(tint,fraction);

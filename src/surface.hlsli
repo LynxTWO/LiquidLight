@@ -28,7 +28,17 @@ float2 carrySurface(float2 a,float2 source,float4 rnd,float t,uint measured){
         v+=cameraSlip.xy+source*cameraSlip.w+perp(source)*cameraSlip.z;
     }
     float2 p=a;
-    [branch]if(medium.y==35){
+    [branch]if(medium.y==3){
+        // Transport the center with its parcel. Keep a little measured slip
+        // and independent bobbing, without stretching the projected lobe.
+        float dt=advection.x;
+        float2 currentVel=streamAt(source).xy*material.x;
+        float2 slip=(v*.508312-currentVel);
+        float phase=dot(a,float2(5.1,4.3))+view.w;
+        p+=dt*currentVel+bloomEddy(a);
+        if(measured!=0)p+=.34*slip*dt*rsqrt(1+3200*dt*dt*dot(slip,slip));
+        p+=.00017*float2(sin(.7*t+phase+rnd.y),cos(.86*t+phase+rnd.x));
+    }else if(medium.y==35){
         p=lagoonMap(a,advection.x,false);
         // Match the measured initial tangent, then let the bulk flow
         // turn the group along the channel instead of reversing the slip.
@@ -176,8 +186,15 @@ Flake FlakeVS(uint id:SV_VertexID,uint instance:SV_InstanceID){
             if(any(abs(p-tilesCenter.xy)>tilesCenter.zw))return output;
             float beam=emberBeam(p);
             float sparkle=smoothstep(.845,1.,rnd.w);
-            float bright=.037+.959*smoothstep(.039,.281,beam);
-            opacity=(bright+.71*sparkle)*smoothstep(.001,.073,beam);
+            float bright=0.0785+.959*smoothstep(.039,0.399,beam);
+            opacity=(bright+1.002*sparkle)*smoothstep(.001,.073,beam);
+            opacity*=1-0.093*smoothstep(.10,.24,beam)*smoothstep(0.,2.,abs(advection.y));
+            // The oblique light catches more flakes in a ribbon of dye.
+            // Only their radiance varies, never their screen-space shape.
+            float2 sampleAt=emberBack(p)*float2(.5625,1)+.5;
+            float ridge=(dyeField.SampleLevel(repeatLinear,sampleAt,1).z*255-128)/58;
+            float weight=smoothstep(.06,2.54,abs(advection.y));
+            opacity*=lerp(1,exp2(0.31*clamp(ridge-.31,-1.4,1.13)),weight);
             color.b+=.053;
         }else{
         float2 at=lerp(a,1-a,2*frac(k*.5));
@@ -199,6 +216,7 @@ Flake FlakeVS(uint id:SV_VertexID,uint instance:SV_InstanceID){
             p=waveForward(p);
         }
         if(lens.w==8 || lens.w==2 || lens.w==1)opacity*=1-smoothstep(.832,1.065,abs(p.x));
+        if(medium.y==3)opacity*=1-smoothstep(.87,.928,abs(p.x));
     }
     float frame=framing();
     float2 xy=turn(turn(p,cam.z)*exp(cam.w)+cam.xy+waveInfo.zw,lens.y)*frame;
@@ -208,7 +226,8 @@ Flake FlakeVS(uint id:SV_VertexID,uint instance:SV_InstanceID){
     // Diameter is calibrated at 2160 lines. Single-pixel highlights are
     // prefiltered with an energy-normalized pixel footprint before rasterizing.
     float diameter=(packed.z&255)/24.;
-    if(lens.w==12)diameter*=1.088;
+    if(medium.y==3)diameter*=.772;
+    if(lens.w==12)diameter*=.983;
     float ratio=1+((packed.z>>8)&255)/160.;
     float2 halfSize=.5*diameter*frame*screen/2160.*float2(sqrt(ratio),rsqrt(ratio));
     float2 blurred=sqrt(halfSize*halfSize+.205);
@@ -223,7 +242,11 @@ Flake FlakeVS(uint id:SV_VertexID,uint instance:SV_InstanceID){
     float tilt=sin(view.z*(.68+.52*rnd.z)+16*rnd.y+.48*sin(view.z*.24+9*p.y));
     float shine=.60+.36*rnd.z+.46*tilt*tilt;
     float gain=(255./180.)*color.w*shine*opacity;
-    if(lens.w==12)gain*=1.075;
+    if(medium.y==3)gain*=.891;
+    if(lens.w==12){
+        float sparkle=1+.363*(color.w-.35);
+        gain*=1.267*sparkle*(1+.131*smoothstep(.3,3.6,abs(advection.y)));
+    }
     float3 hue=lerp(dot(color.rgb,float3(.2126,.7152,.0722)),color.rgb,outputMode.z);
     float3 power=max(0,hue)*gain;
     float cover=.045*gain;

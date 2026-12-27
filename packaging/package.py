@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from catalog import ASSETS, ROOT, SAVER, catalog
 
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 PREFIX = f'LiquidLight-{VERSION}'
 SOURCE = ROOT / 'packaging'
 

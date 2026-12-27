@@ -16,7 +16,7 @@ float3 filmCoord(float2 q){
         x.x-=.93*extra;
     }
     // Offset the continuation so the two sides of a fold do not form a straight seam.
-    float2 d=max(0,abs(x)-(lens.w==9?.50:.43));
+    float2 d=max(0,abs(x)-(lens.w==9?.50:(guided && medium.y==3)?.497:.43));
     if(lens.w==6)d.x=0;
     x+=min(.27,d.yx)*float2(.54*sin(12*x.x+view.w),.81*cos(8*x.y+view.w));
     x+=.014*saturate(15*max(d.x,d.y))*sin(22*x.yx+view.w);
@@ -34,6 +34,11 @@ float3 pigmentAt(float2 q,float h,out float mean){
     float4 a=dyeField.SampleLevel(repeatLinear,filmCoord(q).xy,filtering.y);
     mean=a.w;
     return h*a.rgb/max(.21,.66*max(a.r,max(a.g,a.b))+.113333*dot(a.rgb,1));
+}
+// Residual circulation of the bloom after the first outward rush.
+float2 bloomEddy(float2 p) {
+    float t=advection.w;
+    return advection.z*float2(.0031*sin(8*p.y+.36*t),.0022*cos(7*p.x-.51*t));
 }
 float2 along(float2 axis){
     float2 n=axis*rsqrt(1.e-6+dot(axis,axis));
@@ -199,9 +204,11 @@ float3 paint(float2 uv,int k,float speck){
     // Midpoint backtrace. Bound the excursion to protect very fine veins from folding.
     float span=2.64/(1+strength*3);
     float dt=span*sin(u/span);
+    if(guided && medium.y==3)dt=advection.x;
     float2 mid=p-.38*dt*flow;
     float2 movement=dt*lerp(flow,streamAt(mid).xy*material.x,.56);
-    if(medium.y!=37)q-=movement*(k==9?(medium.y==35?.038:.24):.86)/(1+4*length(movement));
+    if(guided && medium.y==3)q-=lerp(dt*flow,movement,.47)+bloomEddy(p);
+    else if(medium.y!=37)q-=movement*(k==9?(medium.y==35?.038:.24):.86)/(1+4*length(movement));
     float silk=0;
     [branch]if(k==8) {
         q=feather(q,t,tangent,detail,silk);
@@ -210,6 +217,11 @@ float3 paint(float2 uv,int k,float speck){
     }else if(k==6){
         float2 skew=float2(.013*sin(3*p.y+.52*t),.009*cos(4*p.x+.75*t));
         q+=skew+.0028*detail*eddy.xy;
+    }else if(guided && medium.y==3){
+        // The remaining pair of coefficients describes the dye response.
+        // Skip the radial ripple and fibre bevel for this material.
+        order=0;
+        tangent=0;
     }else if(k==2 || k==1){
         float2 origin=float2(0,medium.y==11?-.52:medium.y==5?-.25:0);
         float2 r=p-origin;
@@ -239,6 +251,14 @@ float3 paint(float2 uv,int k,float speck){
     float h=heightAt(q);
     float mean;
     float3 c=pigmentAt(q,h,mean);
+    [branch]if(guided && medium.y==3){
+        // Two independent changes of color along a material trajectory.
+        float2 change=streamAt(q).zw;
+        float3 wash=change.x*float3(-.804,-.565,.188)+change.y*float3(.083,.205,.975);
+        c+=advection.y*wash;
+        float low=film.SampleLevel(repeatLinear,filmCoord(q).xy,max(1.,filtering.x));
+        c*=.998+.21*(h-low)/max(.08,h);
+    }
     float2 grad=float2(heightAt(q+ds)-heightAt(q-ds),heightAt(q+ds.yx)-heightAt(q-ds.yx));
     float ridge=h-mean;
     float facing=dot(grad,float2(-.51,-.86));
@@ -275,7 +295,7 @@ float3 paint(float2 uv,int k,float speck){
         c=lerp(c,float3(.942,.062,.095),.66*reflected*red);
     }
     float gleam=saturate(.9*facing+.20*ridge);
-    float lit=detail*(k==9?.61:k==2?.165:.31);
+    float lit=detail*(k==9?.61:(guided && medium.y==3)?.101:k==2?.165:.31);
     float grainScale=.23+.77*smoothstep(.012,.082,abs(ridge)+.45*length(grad));
     [branch]if(k==5 || k==6 || k==7 || k==3){
         // Thin bright laminae follow the pigment contour, including at rolled edges.
@@ -291,6 +311,7 @@ float3 paint(float2 uv,int k,float speck){
     }
     if(k==8 || k==2 || k==1)
         c*=1-smoothstep(.832,1.065,abs(p.x));
+    if(guided && medium.y==3)c*=1-smoothstep(.87,.928,abs(p.x));
     [branch]if(medium.y==35)c=lagoonWake(turn(uv/framing(),-lens.y),c);
     [branch]if(medium.y==39)c=shoalPaint(turn(uv/framing(),-lens.y),c);
     return c+speck*.004*saturate(h*8);

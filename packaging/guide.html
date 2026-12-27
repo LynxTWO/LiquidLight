@@ -29,7 +29,7 @@ dialog p{color:var(--muted);max-width:75ch;margin:10px 0 3px}#empty{padding:34px
 </head>
 <body>
 <main>
-<header><span><i></i>Liquid Light</span><small>Windows &nbsp;·&nbsp; 1.0.0</small></header>
+<header><span><i></i>Liquid Light</span><small>Windows &nbsp;·&nbsp; 1.0.1</small></header>
 <div class="hero"><small>90 presets &nbsp; / &nbsp; 16 families</small><h1>Preset guide</h1>
 <p>Choose a picture to inspect its detail. To try it in motion, right-click <b>LiquidLight.scr</b>, choose <b>Configure</b> and find the same number in the list.</p></div>
 <section>
@@ -70,7 +70,12 @@ function filter(){
 function show(i){
   active=i;const [n,t,f,src]=looks[i];
   $('label').textContent=n+'   ·   '+t;
-  $('note').textContent=notes[f];
+  const details={
+    '03':'Follow the yellow pigment as it spreads. The small pearl highlights stay round as they drift with the current.',
+    '46':'Watch the leading edge of the veil curl under itself. On a wide display the view follows the tip as it turns.',
+    '50':'Follow a gold fleck across one of the narrow moving bands. Flecks at different depths overtake one another.'
+  };
+  $('note').textContent=details[n]||notes[f];
   $('photo').src=src;$('photo').alt=t+' · '+f;
   $('previous').disabled=$('next').disabled=visible.length<2;
   if(!preview.open)preview.showModal();

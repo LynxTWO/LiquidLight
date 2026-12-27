@@ -285,6 +285,16 @@ int run(GPU &g, int argc, wchar_t **argv) {
         cfg = Config{};
     if (probe && argc > 3 && !wcscmp(argv[3], L"deep"))
         cfg.cap = 2;
+    // An optional guide number measures one preset without the transition
+    // workload. Keep the original rotating test as the default.
+    int pinned = -1;
+    if (probe && argc > 4) {
+        wchar_t *end = nullptr;
+        long value = wcstol(argv[4], &end, 10);
+        if (!end || *end || value < 1 || value > countLooks || argc != 5)
+            return 2;
+        pinned = int(value) - 1;
+    }
     GetCursorPos(&mouseStart);
     HWND parent = nullptr;
     vector<unique_ptr<Target>> windows;
@@ -346,7 +356,7 @@ int run(GPU &g, int argc, wchar_t **argv) {
                                         TIMER_MODIFY_STATE | SYNCHRONIZE);
     constexpr int scenes[] = {39, 34, 40, 43, 44, 45, 82, 54, 69};
     int cycle = 0;
-    bool aborted=false;
+    bool aborted=false, completed=false;
     while (!done) {
         if (probe && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
             aborted=true;
@@ -391,10 +401,18 @@ int run(GPU &g, int argc, wchar_t **argv) {
         double interval = cfg.seconds ? spans[cfg.seconds] : looks[id].duration;
         if (settings)
             id = cfg.look;
-        if (probe) {
-            cycle = int((cur - time0) / 3.5);
-            if (cycle >= int(size(scenes)) - 1)
+        if (pinned >= 0) {
+            id = nxt = pinned;
+            if (seconds >= 12.6) {
+                completed = true;
                 break;
+            }
+        } else if (probe) {
+            cycle = int((cur - time0) / 3.5);
+            if (cycle >= int(size(scenes)) - 1) {
+                completed = true;
+                break;
+            }
             id = scenes[cycle];
             nxt = scenes[cycle + 1];
             seconds = cur - time0 - cycle * 3.5;
@@ -410,9 +428,9 @@ int run(GPU &g, int argc, wchar_t **argv) {
         float fade = !settings && !probe && cfg.mode
                          ? float(clamp((seconds - interval + blendTime) / blendTime, 0., 1.))
                          : 0;
-        if (probe)
+        if (probe && pinned < 0)
             fade = float(clamp((seconds - interval + blendTime) / blendTime, 0., 1.));
-        if (!settings && (probe || cfg.mode) && seconds > .20 && fade == 0)
+        if (!settings && pinned < 0 && (probe || cfg.mode) && seconds > .20 && fade == 0)
             g.materials.prepare(g.dev, nxt);
         for (auto &window : windows) {
             window->draw(id, seconds + blendTime, cfg);
@@ -444,7 +462,7 @@ int run(GPU &g, int argc, wchar_t **argv) {
             previous = at;
         }
     }
-    bool completed=!aborted && cycle>=int(size(scenes))-1;
+    completed = completed && !aborted;
     if (probe && completed) {
         FILE *log = openFile(argv[2]);
         auto &win = *windows[0];

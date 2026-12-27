@@ -5,6 +5,8 @@
 #include "DropPS.h"
 #include "DropVS.h"
 #include "PS.h"
+#include "guidedPS.h"
+#include "guidedDeep.h"
 #include "deep.h"
 #include "ink-index.h"
 #include "ink-contrast.h"
@@ -64,10 +66,27 @@ struct Constants {
 // The broad currents in Lagoon coral progress much more slowly than the
 // turbulence within the pigment. Use source seconds and a bounded excursion.
 V sheetClock(int id, float t) {
+    if (id == 2) {
+        // The bloom opens quickly and then slows as the pigment spreads.
+        // Its measured current already includes the small camera drift.
+        const float sec = t / looks[id].rate;
+        const float time = .72f * sec / sqrtf(1 + sec * sec / 256);
+        const float start = copysignf(1.32f * (1 - expf(-abs(sec))), sec);
+        const float wash = 1.12f * sec / sqrtf(1 + .007f * sec * sec);
+        const float late = clamp((sec - 5.5f) / 9.f, 0.f, 1.f);
+        return {time + start, .108f * wash, late * late * (3 - 2 * late), sec};
+    }
     if (id == 49) {
         const float sec=t/looks[id].rate;
-        return {remainderf(.317f*sec,16.f/9.f),sec,remainderf(-.013f*sec,1.f),
-                remainderf(-.033f*sec,1.f)};
+        // Integrate the current, so every pass sees the same position
+        // through acceleration, a change of refresh rate or a long frame.
+        const float x=.363f*sec+copysignf(3.91f*(1-expf(-.10f*abs(sec))),sec)
+                    +.096f*sinf(.659f*sec)+.061f*(cosf(.659f*sec)-1)
+                    +.016f*(1-cosf(1.064f*sec));
+        const float y=.0383f*sec+copysignf(.128f*(1-expf(-.694f*abs(sec))),sec)
+                    -.118f*sinf(.226f*sec)+.061f*(cosf(.226f*sec)-1)
+                    -.013f*sinf(.726f*sec)+.028f*(cosf(.726f*sec)-1);
+        return {remainderf(x,16.f/9.f),sec,remainderf(-.87f*y,1.f),remainderf(-.21f*sec,16.f/9.f)};
     }
     if (id == 36) {
         // Displacement of suspended red paint, including the faster current
@@ -97,7 +116,7 @@ V sheetClock(int id, float t) {
 // The same bounded transform carries color, bead centers, capillary waves
 // and pearl positions. Evaluate it once, including for tile visibility.
 V paintCamera(int id, float t) {
-    if(id==49)return {};
+    if(id==49 || id==2)return {};
     const auto &v = currents[paintIndex[id]];
     const float seconds = t / looks[id].rate;
     if (id == 34) {
@@ -172,7 +191,7 @@ struct GPU {
     ComPtr<IDXGIFactory2> factory;
     ComPtr<IDXGIAdapter> adapter;
     ComPtr<ID3D11VertexShader> vs, vsD;
-    ComPtr<ID3D11PixelShader> ps, psD, deep;
+    ComPtr<ID3D11PixelShader> ps, psD, deep, guidedPS, guidedDeep;
     ComPtr<ID3D11Buffer> constants, drops;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11ShaderResourceView> noise, volume;
@@ -328,6 +347,8 @@ struct GPU {
         check(dev->CreateVertexShader(codeDropVS, sizeof(codeDropVS), nullptr, &vsD));
         check(dev->CreatePixelShader(codePS, sizeof(codePS), nullptr, &ps));
         check(dev->CreatePixelShader(codeDeep, sizeof(codeDeep), nullptr, &deep));
+        check(dev->CreatePixelShader(codeGuidedPS, sizeof(codeGuidedPS), nullptr, &guidedPS));
+        check(dev->CreatePixelShader(codeGuidedDeep, sizeof(codeGuidedDeep), nullptr, &guidedDeep));
         check(dev->CreatePixelShader(codeDropPS, sizeof(codeDropPS), nullptr, &psD));
         const D3D11_INPUT_ELEMENT_DESC el[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -537,6 +558,12 @@ struct GPU {
         }
         if (sliceForLook[id] >= 0) {
             c.current = {l.rate, l.reference, float(layers), 0};
+            // Use the simulation age even on a fade-in, a preview or a
+            // newly selected preset that starts at a nonzero clock time.
+            if (id == 45)
+                for (const auto &slot : fluid.slots)
+                    if (slot.id == id && seconds >= slot.last)
+                        c.current.w = float((seconds - slot.start) * adj.speed * .01);
             const auto &r = l.response;
             c.material = {r[0], r[1], r[2], r[3]};
         }
@@ -564,7 +591,10 @@ struct GPU {
         ctx->IASetInputLayout(nullptr);
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ctx->VSSetShader(vs.Get(), nullptr, 0);
-        ctx->PSSetShader(cfg.cap == 2 ? deep.Get() : ps.Get(), nullptr, 0);
+        const bool guided = id == 2 || id == 45 || id == 49;
+        auto standard = guided ? guidedPS.Get() : ps.Get();
+        auto quality = guided ? guidedDeep.Get() : deep.Get();
+        ctx->PSSetShader(cfg.cap == 2 ? quality : standard, nullptr, 0);
         ctx->OMSetBlendState(weight < 1 ? blend.Get() : nullptr, nullptr, ~0u);
         ctx->Draw(3, 0);
         if (sheet < 0 || sliceForLook[id] >= 0)

@@ -1,8 +1,10 @@
 // Per-frame timestamp pairs on an FP16 render target. Measure a continuous
 // clock through bursts and complete transitions without presenting a window.
 #include "../src/engine.h"
+#include <cstring>
 int main(int argc,char** argv) {
-    if(argc!=3)return 1;
+    const bool focus=argc==4 && !strcmp(argv[3],"focus");
+    if(argc!=3 && !focus)return 1;
     try {
         GPU g;
         int hz=atoi(argv[2]);
@@ -33,13 +35,21 @@ int main(int argc,char** argv) {
             {83,55,18},{40,35,18},{35,41,18},{45,46,18},{55,70,18},
             {41,37,18},{37,41,18},{49,50,18},{50,51,18},{50,37,18},{37,55,18}
         };
+        // Reproduce the individual frame timings of the three refined materials.
+        constexpr Shot detail[]={
+            {3,0,115},{46,0,171},{50,0,135},
+            {3,46,18},{46,50,18},{50,3,18},{46,47,18},{45,46,18},
+            {2,3,18},{3,4,18},{49,50,18},{50,51,18}
+        };
         auto read=[&](ID3D11Query* stamp,void* dst,UINT bytes){
             HRESULT hr;
             while((hr=g.ctx->GetData(stamp,dst,bytes,0))==S_FALSE) Sleep(1);
             check(hr);
         };
         auto rt=target.Get();
-        for (auto s:scenes){
+        const Shot *list=focus?detail:scenes;
+        for(size_t scene=0;scene<(focus?size(detail):size(scenes));++scene){
+            Shot s=list[scene];
             int a=s.id-1,b=s.next-1,frames=s.tenths*hz/10;
             auto draw=[&](int j){
                 double t=double(j)/hz;

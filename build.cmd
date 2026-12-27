@@ -21,6 +21,13 @@ if not defined SKIPSHADERS fxc /nologo /O3 /D HIGH_INK=1 /T ps_5_0 /E PS /Vn cod
 for %%s in (TransportCS LightingCS RayCS MomentumCS DivergenceCS JacobiCS ProjectCS) do (
  if not defined SKIPSHADERS fxc /nologo /O3 /T cs_5_0 /E %%s /Vn code%%s /Fh obj\%%s.h src\smoke.hlsl || exit /b 1
 )
+if not defined SKIPSHADERS (
+ fxc /nologo /O3 /D GUIDED=1 /T ps_5_0 /E PS /Vn codeGuidedPS /Fh obj\guidedPS.h src\liquid.hlsl || exit /b 1
+ fxc /nologo /O3 /D GUIDED=1 /D HIGH_INK=1 /T ps_5_0 /E PS /Vn codeGuidedDeep /Fh obj\guidedDeep.h src\liquid.hlsl || exit /b 1
+ for %%s in (Momentum Transport) do (
+  fxc /nologo /O3 /D GUIDED=1 /T cs_5_0 /E %%sCS /Vn codeCurl%%s /Fh obj\curl%%s.h src\smoke.hlsl || exit /b 1
+ )
+)
 if not defined SKIPFIELDS rc /nologo /fo obj\fields.res src\resources.rc || exit /b 1
 cl /nologo /O2 /EHsc /std:c++17 /MT /W4 /DUNICODE /D_UNICODE /Iobj src\main.cpp obj\fields.res /Foobj\main.obj /Fe:"%OUTPUT%" /link /Brepro /MANIFEST:EMBED /SUBSYSTEM:WINDOWS d3d11.lib dxgi.lib user32.lib gdi32.lib comctl32.lib shell32.lib advapi32.lib dwmapi.lib
 exit /b %errorlevel%

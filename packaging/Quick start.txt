@@ -1,4 +1,4 @@
-LIQUID LIGHT  1.0.0
+LIQUID LIGHT  1.0.1
 Windows x64 screensaver
 
 Use Windows 10 or 11 with a Direct3D 11 hardware driver supporting
@@ -28,6 +28,8 @@ Auto HDR uses a floating-point scRGB swap chain when Windows reports
 an HDR output. Adjust HDR white to taste. The SDR option works on
 either type of display.
 
+Look for the finer floating glints in 03 Citron bloom, the rolling fold
+in 46 Gossamer and the moving ribbons of light in 50 Ember stream.
 Try 35 Lagoon coral for pearl flakes and ruptures, 45 Silver bank for
 smoke, 59 Collision for mixing dye, or 75 Kingfisher for feather detail.
 Use Selected only to stay on one preset.

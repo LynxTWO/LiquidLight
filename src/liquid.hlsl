@@ -1,3 +1,10 @@
+// Compile the guided sheet kernels separately. Constant folding removes
+// the folded sheet functions from all other materials, including previews.
+#ifdef GUIDED
+static const bool guided=true;
+#else
+static const bool guided=false;
+#endif
 // Coordinates are fractions of the short side. All animation uses elapsed seconds.
 cbuffer Frame : register(b0) {
  float4 view; // width, height, seconds, seed

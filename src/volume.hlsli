@@ -36,6 +36,7 @@ float2 materialTrace(float2 p,float2 shift) {
     return p+shift*rsqrt(1+ratio*ratio);
 }
 
+#include "gossamer.hlsli"
 float3 inkVolume(float2 p,float t,int k,float detail,float speck){
     // Extend the atmospheric margin near the walls without smearing the
     // last column of voxels over the rest of an ultrawide or vertical screen.
@@ -46,6 +47,12 @@ float3 inkVolume(float2 p,float t,int k,float detail,float speck){
     float base=k==11?1:(k>=14?1.13:1.29);
     float coverage=k==11?1.244:k>=14?1.13:k==10?1.27:1.32;
     p*=base/lerp(1,coverage,framingMix);
+    // Keep the descending turn in the ultrawide crop. Move the lens, leaving
+    // the tank, pressure field and all material coordinates in world space.
+    if(guided && medium.y==46){
+        float pan=smoothstep(1.7,7.5,current.w)*(1-smoothstep(8.3,17.5,current.w));
+        p.y+=.183*framingMix*pan;
+    }
     float2 outside=max(0,abs(p)-float2(.71,.38));
     float2 fade=smoothstep(float2(.81+.047*framingMix,.476),float2(.971,.608),abs(p));
     float2 bend=N(p*4.9+view.w+t*.139).xy;
@@ -57,6 +64,8 @@ float3 inkVolume(float2 p,float t,int k,float detail,float speck){
     float4 ray=rayLight.SampleLevel(repeatLinear,uv,0);
     float4 volume=rayState.SampleLevel(repeatLinear,uv,0);
     float3 scattering=ray.rgb;
+    bool veil=guided && medium.y==46;
+    float age=current.w;
     float opacity=ray.a, transmittance=1-opacity;
     float z=lerp(.5,volume.w,.28);
     float3 shift=volume.xyz;
@@ -67,9 +76,13 @@ float3 inkVolume(float2 p,float t,int k,float detail,float speck){
     float4 a1=clouds.SampleLevel(repeatLinear,whirl*2.35+.029*a0.xyz+t*.011,0)*2-1;
     float4 a2=clouds.SampleLevel(repeatLinear,whirl*5.1+.045*a1.xyz+view.w*.023,0)*2-1;
     float2 strands=float2(a0.y,-a0.x)*.0045+float2(a1.y,-a1.x)*.0016+.00075*a2.xy;
-    float2 q=loc+detail*strands;
+    float2 q=loc+detail*strands*(veil?.31:1);
     float d=extinction.SampleLevel(repeatLinear,coord(q).xy,filtering.x);
     float4 dye=pigment.SampleLevel(repeatLinear,coord(q).xy,filtering.y);
+    [branch]if(veil && filtering.x<1){
+        float footprint=extinction.SampleLevel(repeatLinear,coord(q).xy,1);
+        d=lerp(d,footprint,.34);
+    }
     float fine=1-exp2(-4.2416*d*d);
     float3 hue=dye.rgb*1.235;
     // Local optical contrast is measured relative to the material footprint.
@@ -108,13 +121,13 @@ float3 inkVolume(float2 p,float t,int k,float detail,float speck){
     // Where transported dye is very thin, suppress the uniform halo left
     // by resampling near a free boundary. Small curls keep their contrast.
     float low=1-smoothstep(.01,.34,fine+.62*opacity);
-    result*=1-low*.46;
+    result*=1-low*(veil?.18:.46);
     float thin=exp2(-35*abs(a0.w+.42*a1.w+.10*a2.w));
     float band=exp2(-54*abs(a1.w+.18*a2.w));
-    float strandWeight=k==11?.113:k==10?.042:.024;
+    float strandWeight=veil?.01:k==11?.113:k==10?.042:.024;
     float sheen=detail*strandWeight*(thin+.46*band-.15);
-    result*=1+sheen+.019*a1.w+.009*a2.w;
-    result+=.026*hue*thin*opacity*transmittance;
+    result*=1+sheen+(veil?.00646:.019)*a1.w+(veil?.00306:.009)*a2.w;
+    result+=(veil?.0039:.026)*hue*thin*opacity*transmittance;
     // Return light scattered in the surrounding liquid to the very
     // darkest dye. Preserve the relative color of the transported cloud.
     float luminous=dot(result,float3(.2126,.7152,.0722));
@@ -123,7 +136,7 @@ float3 inkVolume(float2 p,float t,int k,float detail,float speck){
     float2 dx=float2(.00185,.00225);
     float a=extinction.SampleLevel(repeatLinear,coord(q+dx).xy,filtering.x);
     float b=extinction.SampleLevel(repeatLinear,coord(q-dx).xy,filtering.x);
-    result+=hue*(.074*(a-b)+.094*(2*d-a-b))*saturate(6*fine);
+    result+=hue*((veil?.016:.074)*(a-b)+.094*(2*d-a-b))*saturate(6*fine);
 #ifdef HIGH_INK
     float2 dy=float2(-.0022,.0016);
     a=extinction.SampleLevel(repeatLinear,coord(q+dy).xy,filtering.x);
@@ -133,6 +146,22 @@ float3 inkVolume(float2 p,float t,int k,float detail,float speck){
     // Fit intensity without changing the hue of the suspended dye.
     float peak=max(.02,max(result.x,max(result.y,result.z)));
     result*=material.x*pow(peak,material.y-1);
-    result+=speck*.0045*opacity;
+    [branch]if(veil && age>0 && age<10){
+        // Resolve the column's narrow tangency above the voxel bandwidth.
+        float4 arc=rollSection(p,age);
+        float front=arc.x+detail*(1.83*a0.y+.63*a1.y+.27*a2.z);
+        float pinch=arc.y;
+        float w=max(.38,135/min(view.x,view.y));
+        float lobe=front-1.92*pinch;
+        float core=exp2(-abs(lobe)/max(w,.71*pinch));
+        float inner=exp2(-abs(lobe+(5.4+.7*a0.w)*pinch)/max(w,.57*pinch));
+        float trailing=exp2(-abs(lobe-(8.1+1.6*a0.x)*pinch)/max(w,1.*pinch));
+        float valley=exp2(-abs(lobe)/max(w,4.5*pinch));
+        float lines=core+.62*inner+.3*trailing-.22*valley;
+        float amount=arc.z*(1+6.2*(1-pinch));
+        float column=saturate((opacity-.047)*5);
+        result+=float3(.72,.872,1)*column*(1-result)*amount*lines*.38;
+    }
+    result+=speck*(veil?.004:.0045)*opacity;
     return max(0,result)*mass;
 }

@@ -1,18 +1,24 @@
-# Liquid Light
+# Liquid Light · 1.0.1
 
 A real-time Windows screensaver with 90 presets. Follow two dyes as they curl into one another, watch pearl flakes drift across a marbled surface, or catch an oil bead opening into the paint below.
 
-[**Download for Windows x64**](https://github.com/LynxTWO/LiquidLight/releases/download/v1.0.0/LiquidLight-1.0.0-windows-x64.zip) · [Browse all 90 presets](docs/presets.md) · [Download the silent tour](https://github.com/LynxTWO/LiquidLight/releases/download/v1.0.0/LiquidLight-1.0.0-preset-tour.mp4) · [Release notes and checksums](https://github.com/LynxTWO/LiquidLight/releases/tag/v1.0.0)
+[**Published Windows releases**](https://github.com/LynxTWO/LiquidLight/releases) · [Browse all 90 presets](docs/presets.md) · [Measurements](docs/testing.md)
 
 [![Preset 59, Collision. Turquoise, magenta and violet ink curl together over black.](docs/images/collision.jpg)](docs/presets.md)
 
 *59 · Collision, rendered in SDR at 43∶18.*
 
+## Updated in 1.0.1
+
+| [![03 Citron bloom](docs/images/03.jpg)](docs/images/03.jpg) | [![46 Gossamer](docs/images/46.jpg)](docs/images/46.jpg) | [![50 Ember stream](docs/images/50.jpg)](docs/images/50.jpg) |
+|:--|:--|:--|
+| **03 · Citron bloom**<br>Finer highlights drift across the pigment as the bloom slows. | **46 · Gossamer**<br>A curl tips forward, rolls under itself and draws the surrounding smoke along. | **50 · Ember stream**<br>Gleaming particles at different depths drift through moving bands of light. |
+
 ## Install
 
 Use 64-bit Windows 10 or 11 and a hardware Direct3D 11 driver with feature level 11_0. The ZIP is about 520 MB. The screensaver runs offline from a single `.scr` file.
 
-1. Download the **Windows x64 ZIP** above. The screensaver is an unsigned Windows program. Check the ZIP against [SHA256SUMS.txt](https://github.com/LynxTWO/LiquidLight/releases/download/v1.0.0/SHA256SUMS.txt) and extract it into a folder you plan to keep.
+1. Extract the **Windows x64 ZIP** into a folder you plan to keep. The screensaver is unsigned. Verify the ZIP against the `SHA256SUMS.txt` supplied with the same version.
 2. Open **Preset guide.html** to browse the collection offline. Right-click **LiquidLight.scr** and choose **Configure** to preview a look and save settings. Windows 11 may put this under **Show more options**.
 3. Right-click **LiquidLight.scr** and choose **Install**. Check the selection in Windows Screen Saver Settings, set a wait time shorter than the display sleep timer and choose **Apply**.
 
@@ -34,7 +40,7 @@ Choose **Selected only** to stay on one preset. Timing below assumes a fresh sta
 - **60 fps Deep** doubles the ink samples along each ray, extends shadow sampling and adds finer surface shading. Select it manually. The other frame limits are 120 and 30 fps.
 - **Auto HDR** uses floating-point scRGB on a Windows HDR output and SDR elsewhere. HDR white defaults to 160 nits. The settings preview is SDR at up to 30 fps.
 
-On one RTX 3060 with a 3440 × 1440, 200 Hz HDR display, the full-screen test averaged 200.005 and 60.001 presentation calls per second in the two main profiles. GPU load, transitions, additional displays and resolution affect timing. 8K was tested offscreen. See the [measurements and limits](docs/testing.md) before choosing a profile.
+On a 3440 × 1440, 200 Hz Sansui HDR display with an RTX 3060, each of the three revised presets averaged 200.005 presentation calls per second. GPU load, transitions, additional displays and resolution affect timing. Tests at 8K were offscreen. See the [measurements and limits](docs/testing.md) before choosing a profile.
 
 ## Build from source
 

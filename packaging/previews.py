@@ -25,7 +25,7 @@ def create(exe):
     hero, = render(exe, 2064, 864, 59, 59)
     hero.save(ASSETS / 'collision.jpg', quality=94, subsampling=0, optimize=True)
 
-    lines = ['# The 90 presets', '',
+    lines = ['# The 90 presets · 1.0.1', '',
              '[Liquid Light](../README.md) · [Download the latest release](https://github.com/LynxTWO/LiquidLight/releases/latest)',
              '', 'Each preview is a fresh SDR render in the **Display refresh** profile. '
              'Use the number beside a name to find it in **Configure**. Select a picture for a closer look.', '']

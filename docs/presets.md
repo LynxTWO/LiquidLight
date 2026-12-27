@@ -1,4 +1,4 @@
-# The 90 presets
+# The 90 presets · 1.0.1
 
 [Liquid Light](../README.md) · [Download the latest release](https://github.com/LynxTWO/LiquidLight/releases/latest)
 

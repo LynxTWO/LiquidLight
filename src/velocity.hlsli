@@ -71,6 +71,7 @@ void MomentumCS(uint3 index:SV_DispatchThreadID){
     float3 p=(u-.5)*tank;
     float dt=advance.x,t=advance.y;
     float4 guide=sampleFlow(p.xy);
+    if(guided)guide.zw=0;
     float4 velocity=0;
     float rho=0;
     if(!advance.z){

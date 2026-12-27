@@ -23,6 +23,16 @@ For example, preset 59 uses [59-ink-depth.llf](../src/materials/59-ink-depth.llf
 
 The source tree includes the finished measurements. Some generated headers name the offline scripts that prepared them. Those scripts, the source recording and the original reference images are outside this repository. The normal build needs none of them.
 
+## Changes in 1.0.1
+
+The renderer selects specialized pixel shaders for three presets and dedicated momentum and transport kernels for Gossamer. The other 87 use the standard paths. Each profile still renders at the selected output size.
+
+- **03 · Citron bloom** uses a measured pigment current followed by weaker circulation. The surface pass moves the centers of the pearl glints independently and reduces their diameter to 77.2% of the previous value. A gentler relief response keeps the finer grains visible in the yellow paint.
+- **46 · Gossamer** uses a local flow field, density and entrainment to guide the leading curl. [Its cross section](../src/gossamer.hlsli) constrains both the rolling sheet in the volume and the fine highlight where a ray grazes its edge. The measured guidance is strongest during the first seconds. The simulation continues as it weakens. On wide displays the camera follows the descending fold and then returns.
+- **50 · Ember stream** uses a measured, varying horizontal speed. [The particle pass](../src/embers.hlsli) carries separate glints through a rolling current with depth-dependent drift. The material shader traces the inverse of the same shears, keeping the bands of light aligned with the stream.
+
+The original 4K field dimensions are unchanged. Only the transport entries for Citron bloom and Gossamer changed in the two binary coefficient banks. The individual material packets and the pearl seed bank are unchanged.
+
 ## Ink and smoke
 
 The 37 volumes maintain velocity, density, displacement and dye between frames. [The fluid driver](../src/fluid.h) advances a 96 × 56 × 28 velocity grid, computes divergence, solves for pressure and projects the velocity. [Compute shaders](../src/smoke.hlsl) transport material through a 224 × 128 × 56 volume and estimate incident light along a second path. A ray integration produces light, opacity and material coordinates. [The final shader](../src/volume.hlsli) uses those coordinates to recover fine structure at display resolution.
@@ -68,8 +78,8 @@ Run these from the repository root with the built saver. Preview generation uses
 ```powershell
 python packaging\previews.py
 New-Item -ItemType Directory -Path dist
-python packaging\tour.py dist\LiquidLight-1.0.0-preset-tour.mp4
-python packaging\package.py dist --tour dist\LiquidLight-1.0.0-preset-tour.mp4
+python packaging\tour.py dist\LiquidLight-1.0.1-preset-tour.mp4
+python packaging\package.py dist --tour dist\LiquidLight-1.0.1-preset-tour.mp4
 ```
 
 To package just the Windows download, run `python packaging\package.py dist` with a fresh destination. The tour never goes in the Windows ZIP.
