@@ -1,0 +1,42 @@
+LIQUID LIGHT  1.0.0
+Windows x64 screensaver
+
+Use Windows 10 or 11 with a Direct3D 11 hardware driver supporting
+feature level 11_0. Use the 64-bit build of Windows.
+
+1. Extract this ZIP into a folder you plan to keep. A .scr file is a
+   Windows program. This release is unsigned. Compare the ZIP's SHA-256
+   hash with the release checksum before opening it.
+2. Open Preset guide.html to browse all 90 looks offline.
+3. Right-click LiquidLight.scr and select Configure to preview a preset.
+   Windows 11 may have this under Show more options.
+4. Right-click LiquidLight.scr and select Install. In Screen Saver
+   Settings, check the selection and wait time. Choose Apply.
+
+Keep LiquidLight.scr in place while it is selected. Windows may retain
+its full path. You can close a full-screen run by moving the pointer or
+pressing a key. Choose a wait time shorter than the display sleep timer.
+
+DISPLAY AND MOTION
+
+Display refresh follows the monitor when the GPU can keep up. Use
+60 fps Deep for denser light sampling and fine surface shading. It is
+a global choice. Motion runs in real time in both profiles. The small
+settings preview runs at up to 30 fps in SDR.
+
+Auto HDR uses a floating-point scRGB swap chain when Windows reports
+an HDR output. Adjust HDR white to taste. The SDR option works on
+either type of display.
+
+Try 35 Lagoon coral for pearl flakes and ruptures, 45 Silver bank for
+smoke, 59 Collision for mixing dye, or 75 Kingfisher for feather detail.
+Use Selected only to stay on one preset.
+
+REMOVAL
+
+Select another screen saver or None in Windows first. Then delete the
+extracted folder. Your preferences live in the current Windows user's
+Software\LiquidLight registry key. The saver needs no video, network,
+external data files, Python or other software at run time.
+
+https://github.com/LynxTWO/LiquidLight

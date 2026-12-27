@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Liquid Light · Preset guide</title>
+<style>
+:root{color-scheme:dark;--sea:#84ecdc;--muted:#b2c2d4;--rule:1px solid #2b3445}
+*{box-sizing:border-box}body{margin:0;background:#090e16;color:#f2f5fb;font:16px/1.5 "Segoe UI Variable","Segoe UI",sans-serif}
+main{width:min(94vw,1630px);margin:auto;padding:32px 0 44px}header{display:flex;justify-content:space-between;align-items:center;margin:0 0 22px}
+header span{font-weight:600;font-size:1.1rem;letter-spacing:-.03em}header i{display:inline-block;vertical-align:middle;width:24px;height:24px;margin-right:12px;border-radius:50%;background:radial-gradient(circle at 26% 24%,#f3fffa 0%,#58ead2 18%,#1e9abc 45%,#173c73 60%,#5c3cac 72%,#ea8bd2 84%)}
+small{font-size:.75rem;text-transform:uppercase;letter-spacing:.13em;color:var(--sea);font-weight:650}
+.hero{position:relative;border-radius:14px;background:linear-gradient(90deg,#06101ff5 0%,#0a101ab8 37%,transparent 72%),url(__COVER__) center 51%/cover no-repeat;overflow:hidden;padding:clamp(24px,4vw,74px)}
+.hero p{max-width:46ch;margin:0;color:#e0e8f0;text-shadow:0 1px 8px black}
+h1{font-size:clamp(2.15rem,4.1vw,4.75rem);line-height:1.05;margin:9px 0 17px;font-weight:600;letter-spacing:-.055em}
+section{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:13px 0 5px;position:sticky;top:0;z-index:1;padding:14px 0;background:#090e16f2;backdrop-filter:blur(24px)}
+button,input,select{background:#162030;color:#eef4f9;border:var(--rule);padding:.55rem .92rem;border-radius:7px;font:inherit;min-width:0}
+input{width:min(345px,80vw)}select,button{cursor:pointer}button:hover,select:hover{border-color:var(--sea)}
+:focus-visible{outline:2px solid var(--sea);outline-offset:3px}#count{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+#tiles{display:grid;gap:24px 18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.tile{background:none;border:0;text-align:left;padding:0}.tile:hover{color:var(--sea)}
+.tile img{width:100%;height:auto;aspect-ratio:43/18;display:block;border-radius:8px}.tile b{font-size:1.07rem;font-weight:600;display:block;margin-top:10px}
+.tile span,footer{color:var(--muted);font-size:.915rem}footer{margin-top:35px;padding:20px 0;border-top:var(--rule)}
+dialog{max-width:min(94vw,1120px);border:var(--rule);border-radius:14px;background:#0d1520;padding:16px}dialog::backdrop{background:#020509de}
+dialog img{width:100%;display:block;border-radius:5px}nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px}h2{font-size:1.25rem;margin:0 auto 0 0;letter-spacing:-.02em}
+dialog p{color:var(--muted);max-width:75ch;margin:10px 0 3px}#empty{padding:34px 0}#empty[hidden]{display:none}
+@media(max-width:700px){.hero{background-color:#07152777;background-blend-mode:normal,darken}section{position:static}input{width:100%}select{flex:1}#count{width:100%}header small{font-size:.62rem}nav h2{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<header><span><i></i>Liquid Light</span><small>Windows &nbsp;·&nbsp; 1.0.0</small></header>
+<div class="hero"><small>90 presets &nbsp; / &nbsp; 16 families</small><h1>Preset guide</h1>
+<p>Choose a picture to inspect its detail. To try it in motion, right-click <b>LiquidLight.scr</b>, choose <b>Configure</b> and find the same number in the list.</p></div>
+<section>
+<input type="search" placeholder="Find a preset by number or name" aria-label="Find a preset" id="name">
+<select id="group" aria-label="Family"><option value="">All families</option></select>
+<button id="reset">Reset</button><span id="count" aria-live="polite"></span>
+</section>
+<div id="tiles"></div><div id="empty" hidden>No matching presets. Try a shorter search or reset the filter.</div>
+<footer>Rendered by Liquid Light in SDR at 43∶18. Your screen shape, HDR settings, speed and turbulence will affect what you see. Use <b>Selected only</b> to stay on a preset, <b>Source order</b> to follow this list or <b>Shuffle</b> to mix the collection.</footer>
+</main>
+<dialog id="preview" aria-labelledby="label">
+<img id="photo" alt="">
+<nav><h2 id="label"></h2><button id="previous" aria-label="Previous preset">←</button><button id="next" aria-label="Next preset">→</button><button id="close">Close</button></nav>
+<p id="note"></p>
+</dialog>
+<script>
+const looks=__LOOKS__,notes=__NOTES__, $=id=>document.getElementById(id);
+const tiles=$('tiles'), preview=$('preview');
+let active=0,visible=[];
+for(const family of Object.keys(notes).sort())$('group').add(new Option(family,family));
+for(let i=0;i<looks.length;i++){
+  const [number,name,family,src]=looks[i];
+  let card=document.createElement('button');card.className='tile';
+  const img=new Image();img.src=src;img.loading='lazy';img.alt='';
+  const title=document.createElement('b');title.textContent=number+'   ·   '+name;
+  const familyText=document.createElement('span');familyText.textContent=family;
+  card.append(img,title,familyText);card.onclick=()=>show(i);tiles.append(card);
+}
+function filter(){
+  visible=[];const s=$('name').value.trim().toLowerCase(),g=$('group').value;
+  looks.forEach(([n,t,f],i)=>{
+    const ok=(!g||g===f)&&[n,t,f].join(' ').toLowerCase().includes(s);
+    tiles.children[i].hidden=!ok;if(ok)visible.push(i);
+  });
+  $('count').textContent=visible.length+' of '+looks.length+' presets';
+  $('empty').hidden=visible.length>0;
+}
+function show(i){
+  active=i;const [n,t,f,src]=looks[i];
+  $('label').textContent=n+'   ·   '+t;
+  $('note').textContent=notes[f];
+  $('photo').src=src;$('photo').alt=t+' · '+f;
+  $('previous').disabled=$('next').disabled=visible.length<2;
+  if(!preview.open)preview.showModal();
+}
+function step(d){const n=visible.length;show(visible[(visible.indexOf(active)+n+d)%n])}
+$('previous').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+preview.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}};
+$('close').onclick=()=>preview.close();$('name').oninput=$('group').onchange=filter;
+$('reset').onclick=()=>{$('name').value=$('group').value='';filter();$('name').focus()};filter();
+</script>
+</body></html>

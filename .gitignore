@@ -1,0 +1,37 @@
+/obj/
+/dist/
+/distribution/
+/study/
+/renders/
+/Reference frames 4K/
+/.vs/
+__pycache__/
+*.py[cod]
+*.scr
+*.exe
+*.pdb
+*.res
+*.obj
+*.raw
+*.mp4
+*.mkv
+*.npy
+*.npz
+*.zip
+*.user
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.webp
+*.avif
+*.webm
+*.mov
+# Only checked-in, numbered previews rendered by packaging/previews.py.
+!/docs/images/[0-9][0-9].jpg
+!/docs/images/collision.jpg
+*.csv
+*.log
+Thumbs.db
+.DS_Store
